@@ -9,6 +9,12 @@ import { usePerfil } from "./PerfilContext";
 type Cat = { id: number; nombre: string; grupo: string; requiere_serie: boolean; es_consumible: boolean };
 type Opcion = { id: number | string; nombre: string };
 
+/* Marca y modelo por defecto para categorías que siempre usan el mismo hardware */
+const DEFAULTS_CATEGORIA: Record<string, { marca: string; modelo: string }> = {
+  "Combo teclado + mouse": { marca: "Logitech", modelo: "MK235" },
+  "Auriculares / headset": { marca: "Logitech", modelo: "H390" },
+};
+
 const GRUPOS_CON_HARDWARE = ["Puesto de trabajo", "Servidores y datacenter", "Movilidad"];
 const GRUPOS_CON_RED = ["Puesto de trabajo", "Servidores y datacenter", "Redes", "Telefonía", "Impresión",
   "Seguridad física", "Salas y videoconferencia", "Energía"];
@@ -67,6 +73,18 @@ export default function EquipoForm({ equipoId }: { equipoId?: string }) {
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setV((prev) => ({ ...prev, [k]: e.target.value }));
 
+  /* Al cambiar la categoría, autocompletar marca/modelo si hay defaults */
+  const setCategoria = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const catId = e.target.value;
+    const catSel = cats.find((c) => String(c.id) === catId);
+    const defaults = catSel ? DEFAULTS_CATEGORIA[catSel.nombre] : undefined;
+    setV((prev) => ({
+      ...prev,
+      categoria_id: catId,
+      ...(defaults && !equipoId ? { marca: defaults.marca, modelo: defaults.modelo } : {}),
+    }));
+  };
+
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -102,7 +120,7 @@ export default function EquipoForm({ equipoId }: { equipoId?: string }) {
 
       <Bloque titulo="Qué equipo es">
         <Campo label="Categoría">
-          <select required className="input" value={v.categoria_id} onChange={set("categoria_id")}>
+          <select required className="input" value={v.categoria_id} onChange={setCategoria}>
             <option value="">Elegí una categoría</option>
             {grupos.map((g) => (
               <optgroup key={g} label={g}>
