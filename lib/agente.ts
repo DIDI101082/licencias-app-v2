@@ -1189,28 +1189,23 @@ try {
               $ordEstado = 'error'; $ordResult = 'Sin comando para ejecutar'
             } else {
               $scriptDeploy = Join-Path $DirDeploy ('deploy_' + $ord.id + '.ps1')
-              $contenidoDeploy = @"
-`$ErrorActionPreference = 'Continue'
-`$archivoRes = '$archResultDeploy'
-try {
-  `$logDeploy = Join-Path `$env:TEMP ('accusys_deploy_$($ord.id).log')
-  `$proc = Start-Process cmd.exe -ArgumentList ('/c $($cmdDeploy -replace "'","''") >"' + `$logDeploy + '" 2>&1') -Wait -NoNewWindow -PassThru
-  `$salida = ''
-  if (Test-Path `$logDeploy) {
-    `$salida = (Get-Content `$logDeploy -Raw -ErrorAction SilentlyContinue)
-    Remove-Item `$logDeploy -Force -ErrorAction SilentlyContinue
-  }
-  `$resultado = if (`$salida.Trim()) { `$salida.Trim() } else { 'Ejecutado correctamente' }
-  if (`$resultado.Length -gt 2000) { `$resultado = `$resultado.Substring(0, 2000) }
-  `$estado = if (`$proc.ExitCode -eq 0 -or `$proc.ExitCode -eq 3010) { 'completada' } else { 'error' }
-  if (`$proc.ExitCode -eq 3010) { `$resultado = `$resultado + ' (reinicio pendiente)' }
-  `$json = @{ estado = `$estado; resultado = `$resultado } | ConvertTo-Json -Compress
-  Set-Content -Path `$archivoRes -Value `$json -Encoding UTF8
-} catch {
-  `$json = @{ estado = 'error'; resultado = `$_.Exception.Message } | ConvertTo-Json -Compress
-  Set-Content -Path `$archivoRes -Value `$json -Encoding UTF8
-}
-"@
+              $contenidoDeploy = '$ErrorActionPreference = "Continue"' + "`r`n"
+              $contenidoDeploy += '$archivoRes = "' + $archResultDeploy.Replace('\','\\').Replace('"','\"') + '"' + "`r`n"
+              $contenidoDeploy += 'try {' + "`r`n"
+              $contenidoDeploy += '  $logDeploy = Join-Path $env:TEMP "accusys_deploy_' + $ord.id + '.log"' + "`r`n"
+              $contenidoDeploy += '  $proc = Start-Process cmd.exe -ArgumentList (''/c ' + ($cmdDeploy -replace "'","''''") + ' >"'' + $logDeploy + ''" 2>&1'') -Wait -NoNewWindow -PassThru' + "`r`n"
+              $contenidoDeploy += '  $salida = ""' + "`r`n"
+              $contenidoDeploy += '  if (Test-Path $logDeploy) { $salida = (Get-Content $logDeploy -Raw -ErrorAction SilentlyContinue); Remove-Item $logDeploy -Force -ErrorAction SilentlyContinue }' + "`r`n"
+              $contenidoDeploy += '  $resultado = if ($salida.Trim()) { $salida.Trim() } else { "Ejecutado correctamente" }' + "`r`n"
+              $contenidoDeploy += '  if ($resultado.Length -gt 2000) { $resultado = $resultado.Substring(0, 2000) }' + "`r`n"
+              $contenidoDeploy += '  $estado = if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) { "completada" } else { "error" }' + "`r`n"
+              $contenidoDeploy += '  if ($proc.ExitCode -eq 3010) { $resultado = $resultado + " (reinicio pendiente)" }' + "`r`n"
+              $contenidoDeploy += '  $json = @{ estado = $estado; resultado = $resultado } | ConvertTo-Json -Compress' + "`r`n"
+              $contenidoDeploy += '  Set-Content -Path $archivoRes -Value $json -Encoding UTF8' + "`r`n"
+              $contenidoDeploy += '} catch {' + "`r`n"
+              $contenidoDeploy += '  $json = @{ estado = "error"; resultado = $_.Exception.Message } | ConvertTo-Json -Compress' + "`r`n"
+              $contenidoDeploy += '  Set-Content -Path $archivoRes -Value $json -Encoding UTF8' + "`r`n"
+              $contenidoDeploy += '}'
               Set-Content -Path $scriptDeploy -Value $contenidoDeploy -Encoding UTF8
               $accDeploy = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $scriptDeploy + '"')
               $usrDeploy = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
