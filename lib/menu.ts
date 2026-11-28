@@ -41,6 +41,8 @@ export const TEMAS: Tema[] = [
     { href: "/inventario/qualys", label: "Qualys VMDR" },
     { href: "/inventario/monitoreo", label: "Monitoreo" },
     { href: "/inventario/migracion-w11", label: "Migración a Windows 11" },
+    { href: "/inventario/eset-tareas", label: "Tareas ESET" },
+    { href: "/inventario/deploy-software", label: "Deploy de Software" },
   ] },
   { id: "perimetro", label: "Perímetro", titulo: "Perímetro y nube", paginas: [
     { href: "/inventario/cloudflare", label: "Cloudflare" },

@@ -1151,7 +1151,79 @@ try {
           $ordResult  = ('{0} actualización(es) instalada(s)' -f $lista.Count) + $(if ($instRes.RebootRequired) { '. Reinicio requerido.' } else { '.' })
           if ($instRes.ResultCode -notin @(2, 3)) { $ordEstado = 'error'; $ordResult = 'Error al instalar (código ' + $instRes.ResultCode + ')' }
         }
-      } else {
+      }
+      elseif ($ord.tipo -eq 'deploy_software') {
+        # Deploy de software: se ejecuta en una tarea programada aparte (puede tardar mas de 3 minutos)
+        $DirDeploy = Join-Path $Carpeta 'deploy'
+        New-Item -ItemType Directory -Force -Path $DirDeploy | Out-Null
+        $archResultDeploy = Join-Path $DirDeploy ('resultado_' + $ord.id + '.json')
+        if (Test-Path $archResultDeploy) {
+          # Ya hay resultado de una ejecucion anterior: leerlo y reportar
+          $resDeploy = Get-Content $archResultDeploy -Raw | ConvertFrom-Json
+          $ordEstado = [string]$resDeploy.estado
+          $ordResult = [string]$resDeploy.resultado
+          if ($ordResult.Length -gt 2000) { $ordResult = $ordResult.Substring(0, 2000) }
+          # Limpiar archivos del deploy
+          Remove-Item $archResultDeploy -Force -ErrorAction SilentlyContinue
+          $scriptLimDeploy = Join-Path $DirDeploy ('deploy_' + $ord.id + '.ps1')
+          Remove-Item $scriptLimDeploy -Force -ErrorAction SilentlyContinue
+          Obtener { Unregister-ScheduledTask -TaskName ('AccusysDeploy_' + $ord.id) -Confirm:$false -ErrorAction Stop } | Out-Null
+        } else {
+          # No hay resultado todavia: verificar si ya se lanzo la tarea
+          $nombreTareaDeploy = 'AccusysDeploy_' + $ord.id
+          $enMarchaDeploy = Obtener { (Get-ScheduledTask -TaskName $nombreTareaDeploy -ErrorAction Stop).State -eq 'Running' }
+          if ($enMarchaDeploy) {
+            # Tarea en curso, no reportar todavia
+            continue
+          }
+          # Verificar si la tarea existe pero ya termino (no deberia pasar porque el script escribe el resultado)
+          $existeTareaDeploy = Obtener { Get-ScheduledTask -TaskName $nombreTareaDeploy -ErrorAction Stop }
+          if ($existeTareaDeploy) {
+            # La tarea termino pero no escribio resultado: error
+            $ordEstado = 'error'; $ordResult = 'La tarea termino sin escribir resultado'
+            Obtener { Unregister-ScheduledTask -TaskName $nombreTareaDeploy -Confirm:$false -ErrorAction Stop } | Out-Null
+          } else {
+            # Crear el script y la tarea programada para ejecutar el deploy
+            $cmdDeploy = [string]$ord.comando
+            if (-not $cmdDeploy) {
+              $ordEstado = 'error'; $ordResult = 'Sin comando para ejecutar'
+            } else {
+              $scriptDeploy = Join-Path $DirDeploy ('deploy_' + $ord.id + '.ps1')
+              $contenidoDeploy = @"
+`$ErrorActionPreference = 'Continue'
+`$archivoRes = '$archResultDeploy'
+try {
+  `$logDeploy = Join-Path `$env:TEMP ('accusys_deploy_$($ord.id).log')
+  `$proc = Start-Process cmd.exe -ArgumentList ('/c $($cmdDeploy -replace "'","''") >"' + `$logDeploy + '" 2>&1') -Wait -NoNewWindow -PassThru
+  `$salida = ''
+  if (Test-Path `$logDeploy) {
+    `$salida = (Get-Content `$logDeploy -Raw -ErrorAction SilentlyContinue)
+    Remove-Item `$logDeploy -Force -ErrorAction SilentlyContinue
+  }
+  `$resultado = if (`$salida.Trim()) { `$salida.Trim() } else { 'Ejecutado correctamente' }
+  if (`$resultado.Length -gt 2000) { `$resultado = `$resultado.Substring(0, 2000) }
+  `$estado = if (`$proc.ExitCode -eq 0 -or `$proc.ExitCode -eq 3010) { 'completada' } else { 'error' }
+  if (`$proc.ExitCode -eq 3010) { `$resultado = `$resultado + ' (reinicio pendiente)' }
+  `$json = @{ estado = `$estado; resultado = `$resultado } | ConvertTo-Json -Compress
+  Set-Content -Path `$archivoRes -Value `$json -Encoding UTF8
+} catch {
+  `$json = @{ estado = 'error'; resultado = `$_.Exception.Message } | ConvertTo-Json -Compress
+  Set-Content -Path `$archivoRes -Value `$json -Encoding UTF8
+}
+"@
+              Set-Content -Path $scriptDeploy -Value $contenidoDeploy -Encoding UTF8
+              $accDeploy = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $scriptDeploy + '"')
+              $usrDeploy = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+              $cfgDeploy = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+              Register-ScheduledTask -TaskName $nombreTareaDeploy -Action $accDeploy -Principal $usrDeploy -Settings $cfgDeploy -Force | Out-Null
+              Start-ScheduledTask -TaskName $nombreTareaDeploy
+              # No reportar todavia: la tarea acaba de arrancar
+              continue
+            }
+          }
+        }
+      }
+      else {
         $ordEstado = 'error'; $ordResult = 'Tipo de orden desconocido: ' + $ord.tipo
       }
     } catch {
