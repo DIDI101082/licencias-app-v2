@@ -10,7 +10,7 @@ interface Dispositivo {
   ip: string | null;
   so_nombre: string | null;
   ultimo_reporte: string | null;
-  estado: string;
+  estado_registro: string;
 }
 
 interface DeployHistorial {
@@ -231,8 +231,8 @@ export default function DeploySoftwarePage() {
       const sb = createClient();
       const { data, error } = await sb
         .from("inv_dispositivos")
-        .select("id, hostname, ip, so_nombre, ultimo_reporte, estado")
-        .eq("estado", "aprobado")
+        .select("id, hostname, ip, so_nombre, ultimo_reporte, estado_registro")
+        .eq("estado_registro", "aprobado")
         .order("hostname");
       if (error) { setMensaje({ tipo: "error", texto: error.message }); return; }
       setDispositivos((data ?? []) as Dispositivo[]);
