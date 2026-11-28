@@ -218,6 +218,29 @@ export default function DeploySoftwarePage() {
   /* ── Historial ── */
   const [historial, setHistorial] = useState<DeployHistorial[]>([]);
 
+  /* ── Stats dashboard ── */
+  interface DeployStats {
+    total: number;
+    completados: number;
+    pendientes: number;
+    ejecutando: number;
+    errores: number;
+    tasaExito: number;
+    ultimoDeploy: string | null;
+    equiposUnicos: number;
+  }
+  const stats: DeployStats = useMemo(() => {
+    const total = historial.length;
+    const completados = historial.filter((h) => h.estado === "completada").length;
+    const pendientes = historial.filter((h) => h.estado === "pendiente").length;
+    const ejecutando = historial.filter((h) => h.estado === "ejecutando").length;
+    const errores = historial.filter((h) => h.estado === "error").length;
+    const tasaExito = total > 0 ? Math.round((completados / total) * 100) : 0;
+    const ultimoDeploy = historial.length > 0 ? historial[0].creada : null;
+    const equiposUnicos = new Set(historial.map((h) => h.hostname)).size;
+    return { total, completados, pendientes, ejecutando, errores, tasaExito, ultimoDeploy, equiposUnicos };
+  }, [historial]);
+
   /* ── Config repo ── */
   const [config, setConfig] = useState<DeployConfig>({ repo_url: null, repo_tipo: "github" });
   const [cfgRepoUrl, setCfgRepoUrl] = useState("");
@@ -268,8 +291,8 @@ export default function DeploySoftwarePage() {
     } catch {}
   }, []);
 
-  // ── Auto-cargar dispositivos al entrar y config ──
-  useEffect(() => { cargarDispositivos(); cargarConfig(); }, [cargarDispositivos, cargarConfig]);
+  // ── Auto-cargar dispositivos, historial y config al entrar ──
+  useEffect(() => { cargarDispositivos(); cargarHistorial(); cargarConfig(); }, [cargarDispositivos, cargarHistorial, cargarConfig]);
   useEffect(() => { if (vista === "historial") cargarHistorial(); }, [vista, cargarHistorial]);
 
   // ── Toggle selección ──
@@ -409,6 +432,84 @@ export default function DeploySoftwarePage() {
         <div className={`rounded-lg px-4 py-3 text-sm whitespace-pre-line ${mensaje.tipo === "ok" ? "bg-green-50 text-green-800 border border-green-200" : "bg-red-50 text-red-800 border border-red-200"}`}>
           {mensaje.texto}
           <button onClick={() => setMensaje(null)} className="float-right font-bold">×</button>
+        </div>
+      )}
+
+      {/* ═══ DASHBOARD ═══ */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        {/* Total */}
+        <div className="rounded-xl border border-line/15 bg-surface p-4 text-center">
+          <p className="text-2xl font-bold text-ink">{stats.total}</p>
+          <p className="text-xs text-ink/50 mt-0.5">Total deploys</p>
+        </div>
+        {/* Completados */}
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-center">
+          <p className="text-2xl font-bold text-green-700">{stats.completados}</p>
+          <p className="text-xs text-green-600 mt-0.5">Completados</p>
+        </div>
+        {/* Pendientes */}
+        <div className="rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-center">
+          <p className="text-2xl font-bold text-yellow-700">{stats.pendientes}</p>
+          <p className="text-xs text-yellow-600 mt-0.5">Pendientes</p>
+        </div>
+        {/* Ejecutando */}
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-center">
+          <p className="text-2xl font-bold text-blue-700">{stats.ejecutando}</p>
+          <p className="text-xs text-blue-600 mt-0.5">Ejecutando</p>
+        </div>
+        {/* Errores */}
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center">
+          <p className="text-2xl font-bold text-red-700">{stats.errores}</p>
+          <p className="text-xs text-red-600 mt-0.5">Errores</p>
+        </div>
+        {/* Tasa de éxito */}
+        <div className="rounded-xl border border-line/15 bg-surface p-4 text-center">
+          <p className="text-2xl font-bold text-ink">{stats.tasaExito}<span className="text-sm font-normal text-ink/50">%</span></p>
+          <p className="text-xs text-ink/50 mt-0.5">Tasa de éxito</p>
+        </div>
+        {/* Equipos únicos */}
+        <div className="rounded-xl border border-line/15 bg-surface p-4 text-center">
+          <p className="text-2xl font-bold text-ink">{stats.equiposUnicos}</p>
+          <p className="text-xs text-ink/50 mt-0.5">Equipos</p>
+        </div>
+        {/* Último deploy */}
+        <div className="rounded-xl border border-line/15 bg-surface p-4 text-center">
+          <p className="text-sm font-bold text-ink">{stats.ultimoDeploy ? tiempoRelativo(stats.ultimoDeploy) : "—"}</p>
+          <p className="text-xs text-ink/50 mt-0.5">Último deploy</p>
+        </div>
+      </div>
+
+      {/* Barra de progreso visual */}
+      {stats.total > 0 && (
+        <div className="rounded-xl border border-line/15 bg-surface p-4">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-ink/60">Distribución de estados</span>
+            <span className="text-xs text-ink/40">{stats.total} deploy(s) totales</span>
+          </div>
+          <div className="flex h-3 rounded-full overflow-hidden bg-line/10">
+            {stats.completados > 0 && (
+              <div className="bg-green-500 transition-all" style={{ width: `${(stats.completados / stats.total) * 100}%` }}
+                title={`Completados: ${stats.completados}`} />
+            )}
+            {stats.ejecutando > 0 && (
+              <div className="bg-blue-500 transition-all" style={{ width: `${(stats.ejecutando / stats.total) * 100}%` }}
+                title={`Ejecutando: ${stats.ejecutando}`} />
+            )}
+            {stats.pendientes > 0 && (
+              <div className="bg-yellow-400 transition-all" style={{ width: `${(stats.pendientes / stats.total) * 100}%` }}
+                title={`Pendientes: ${stats.pendientes}`} />
+            )}
+            {stats.errores > 0 && (
+              <div className="bg-red-500 transition-all" style={{ width: `${(stats.errores / stats.total) * 100}%` }}
+                title={`Errores: ${stats.errores}`} />
+            )}
+          </div>
+          <div className="flex gap-4 mt-2 flex-wrap">
+            <span className="flex items-center gap-1.5 text-[10px] text-ink/50"><span className="w-2 h-2 rounded-full bg-green-500" />Completado</span>
+            <span className="flex items-center gap-1.5 text-[10px] text-ink/50"><span className="w-2 h-2 rounded-full bg-blue-500" />Ejecutando</span>
+            <span className="flex items-center gap-1.5 text-[10px] text-ink/50"><span className="w-2 h-2 rounded-full bg-yellow-400" />Pendiente</span>
+            <span className="flex items-center gap-1.5 text-[10px] text-ink/50"><span className="w-2 h-2 rounded-full bg-red-500" />Error</span>
+          </div>
         </div>
       )}
 
