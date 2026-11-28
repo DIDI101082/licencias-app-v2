@@ -1189,22 +1189,23 @@ try {
               $ordEstado = 'error'; $ordResult = 'Sin comando para ejecutar'
             } else {
               $scriptDeploy = Join-Path $DirDeploy ('deploy_' + $ord.id + '.ps1')
-              $contenidoDeploy = '$ErrorActionPreference = "Continue"' + "`r`n"
-              $contenidoDeploy += '$archivoRes = "' + $archResultDeploy.Replace('\','\\').Replace('"','\"') + '"' + "`r`n"
-              $contenidoDeploy += 'try {' + "`r`n"
-              $contenidoDeploy += '  $logDeploy = Join-Path $env:TEMP "accusys_deploy_' + $ord.id + '.log"' + "`r`n"
-              $contenidoDeploy += '  $proc = Start-Process cmd.exe -ArgumentList (''/c ' + ($cmdDeploy -replace "'","''''") + ' >"'' + $logDeploy + ''" 2>&1'') -Wait -NoNewWindow -PassThru' + "`r`n"
-              $contenidoDeploy += '  $salida = ""' + "`r`n"
-              $contenidoDeploy += '  if (Test-Path $logDeploy) { $salida = (Get-Content $logDeploy -Raw -ErrorAction SilentlyContinue); Remove-Item $logDeploy -Force -ErrorAction SilentlyContinue }' + "`r`n"
-              $contenidoDeploy += '  $resultado = if ($salida.Trim()) { $salida.Trim() } else { "Ejecutado correctamente" }' + "`r`n"
-              $contenidoDeploy += '  if ($resultado.Length -gt 2000) { $resultado = $resultado.Substring(0, 2000) }' + "`r`n"
-              $contenidoDeploy += '  $estado = if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) { "completada" } else { "error" }' + "`r`n"
-              $contenidoDeploy += '  if ($proc.ExitCode -eq 3010) { $resultado = $resultado + " (reinicio pendiente)" }' + "`r`n"
-              $contenidoDeploy += '  $json = @{ estado = $estado; resultado = $resultado } | ConvertTo-Json -Compress' + "`r`n"
-              $contenidoDeploy += '  Set-Content -Path $archivoRes -Value $json -Encoding UTF8' + "`r`n"
-              $contenidoDeploy += '} catch {' + "`r`n"
-              $contenidoDeploy += '  $json = @{ estado = "error"; resultado = $_.Exception.Message } | ConvertTo-Json -Compress' + "`r`n"
-              $contenidoDeploy += '  Set-Content -Path $archivoRes -Value $json -Encoding UTF8' + "`r`n"
+              $NL = [System.Environment]::NewLine
+              $contenidoDeploy = '$ErrorActionPreference = "Continue"' + $NL
+              $contenidoDeploy += '$archivoRes = "' + $archResultDeploy.Replace('\','\\').Replace('"','\"') + '"' + $NL
+              $contenidoDeploy += 'try {' + $NL
+              $contenidoDeploy += '  $logDeploy = Join-Path $env:TEMP "accusys_deploy_' + $ord.id + '.log"' + $NL
+              $contenidoDeploy += '  $proc = Start-Process cmd.exe -ArgumentList (''/c ' + ($cmdDeploy -replace "'","''''") + ' >"'' + $logDeploy + ''" 2>&1'') -Wait -NoNewWindow -PassThru' + $NL
+              $contenidoDeploy += '  $salida = ""' + $NL
+              $contenidoDeploy += '  if (Test-Path $logDeploy) { $salida = (Get-Content $logDeploy -Raw -ErrorAction SilentlyContinue); Remove-Item $logDeploy -Force -ErrorAction SilentlyContinue }' + $NL
+              $contenidoDeploy += '  $resultado = if ($salida.Trim()) { $salida.Trim() } else { "Ejecutado correctamente" }' + $NL
+              $contenidoDeploy += '  if ($resultado.Length -gt 2000) { $resultado = $resultado.Substring(0, 2000) }' + $NL
+              $contenidoDeploy += '  $estado = if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) { "completada" } else { "error" }' + $NL
+              $contenidoDeploy += '  if ($proc.ExitCode -eq 3010) { $resultado = $resultado + " (reinicio pendiente)" }' + $NL
+              $contenidoDeploy += '  $json = @{ estado = $estado; resultado = $resultado } | ConvertTo-Json -Compress' + $NL
+              $contenidoDeploy += '  Set-Content -Path $archivoRes -Value $json -Encoding UTF8' + $NL
+              $contenidoDeploy += '} catch {' + $NL
+              $contenidoDeploy += '  $json = @{ estado = "error"; resultado = $_.Exception.Message } | ConvertTo-Json -Compress' + $NL
+              $contenidoDeploy += '  Set-Content -Path $archivoRes -Value $json -Encoding UTF8' + $NL
               $contenidoDeploy += '}'
               Set-Content -Path $scriptDeploy -Value $contenidoDeploy -Encoding UTF8
               $accDeploy = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $scriptDeploy + '"')
